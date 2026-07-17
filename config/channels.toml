@@ -1,0 +1,104 @@
+# Telegram channels monitored by the signals recorder.
+#
+# IMPORTANT: these are UNGRADED data sources, not trusted signals. Every
+# channel here is assumed to be a potential pump-and-dump until the recorder's
+# per-channel lead/lag analysis says otherwise. The whole point is to measure
+# which (if any) have followership that still moves price AFTER their posts.
+#
+# All handles verified live and posting Solana pump.fun CAs on 2026-07-16
+# via t.me/s/<handle> public previews. Subscriber counts as of that date.
+# Roster sourced from the Call Analyser aggregator's qualified-caller list.
+
+# ── Aggregators (meta-feeds that relay calls from many callers) ──────────
+
+[[channels]]
+handle = "CallAnalyserSol"
+name = "Call Analyser (SOL Only)"
+kind = "aggregator"
+notes = "Relays + scores calls from qualified caller channels; single richest feed. Parse the original caller name from each post so signals attribute to the true source."
+
+[[channels]]
+handle = "solanagemdegencall"
+name = "Solana Gem Degen Call"
+kind = "aggregator"
+notes = "Active, posts pump CAs every 1-3h. Caution: channel was previously compromised/rebranded once."
+
+# ── Caller channels ──────────────────────────────────────────────────────
+
+[[channels]]
+handle = "mad_apes_call"
+name = "MadApes Calls"
+kind = "caller"
+subscribers_k = 80.7
+
+[[channels]]
+handle = "PowsGemCalls"
+name = "Pow's Gem Calls"
+kind = "caller"
+subscribers_k = 114.0
+notes = "Biggest roster name; currently posting mostly EVM/Robinhood-chain — keep monitored, grader decides."
+
+[[channels]]
+handle = "gubbinscalls"
+name = "Gubbins Calls"
+kind = "caller"
+subscribers_k = 24.3
+
+[[channels]]
+handle = "LiamsGemCalls"
+name = "Liam's Gem Calls"
+kind = "caller"
+subscribers_k = 19.7
+notes = "Multi-chain (SOL/BSC/Robinhood) — filter to base58 CAs."
+
+[[channels]]
+handle = "Akazagems"
+name = "Akaza Calls Gems"
+kind = "caller"
+subscribers_k = 11.8
+
+[[channels]]
+handle = "luigiscalls"
+name = "Luigi's SOL/ETH/BSC Alpha Calls"
+kind = "caller"
+subscribers_k = 8.2
+
+[[channels]]
+handle = "CSCalls"
+name = "CS Calls"
+kind = "caller"
+subscribers_k = 7.5
+
+[[channels]]
+handle = "WCTCalls"
+name = "Whale Coin Talk Gambles"
+kind = "caller"
+subscribers_k = 5.4
+
+[[channels]]
+handle = "culturecalls"
+name = "Culture Calls"
+kind = "caller"
+subscribers_k = 4.9
+
+[[channels]]
+handle = "XeroDarkCalls"
+name = "XeroDark Calls"
+kind = "caller"
+subscribers_k = 2.9
+
+[[channels]]
+handle = "mementomonkalpha"
+name = "MEMENTO | ALPHA"
+kind = "caller"
+subscribers_k = 2.9
+
+# ── Benched (verified live but not currently posting Solana CAs) ─────────
+
+[[channels]]
+handle = "crypt0coc0"
+name = "Unc Coco Journal"
+kind = "caller"
+subscribers_k = 6.4
+enabled = false
+notes = "Currently Robinhood-chain only; re-enable if they rotate back to Solana."

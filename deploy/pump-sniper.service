@@ -1,0 +1,26 @@
+[Unit]
+Description=Pump.fun paper-trading sniper (paper mode — sends no transactions)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sniper
+WorkingDirectory=/home/sniper/pump-sniper
+ExecStart=/home/sniper/pump-sniper/target/release/pump-sniper --max-positions 200 --data-dir /home/sniper/pump-sniper/data
+Restart=always
+RestartSec=5
+# journald handles log storage and rotation; view with:
+#   journalctl -u pump-sniper -f
+StandardOutput=journal
+StandardError=journal
+
+# Hardening — the bot needs nothing but outbound network and its data dir.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/sniper/pump-sniper/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
