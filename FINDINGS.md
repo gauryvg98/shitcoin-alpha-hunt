@@ -190,3 +190,83 @@ feature caches are `data/cache_features-YYYYMMDD.parquet`.
 *Built and tested in paper mode. No live transactions were ever sent; no trading
 capital was risked. The point of the harness was to let the market answer the
 question cheaply — and it did.*
+
+---
+
+## Addendum: hype signals (creator/smart-money reputation, breadth, metadata)
+
+**Motivation:** order flow measures hype *after* it converts to trading (coincident,
+competed-away). Test whether *upstream* signals — who is involved and how broad the
+interest is — add tradeable information.
+
+**Data reality:** the dev/creator pubkey is not in the dataset (the create+buy isn't a
+`trades_stream` row; the first observed trade is the fastest sniper). So "creator
+reputation" was reframed as **early-wallet reputation** ("smart money"): wallets whose
+first-30s buys historically preceded pumps. Reputation is frozen from the training
+window only and applied forward (leak-free); holdout is a strict time split.
+
+**Result (train Jul 1–10 → test Jul 11–13, 61k test launches):**
+- **The signal is real & leak-free:** a launch a "smart" wallet buys in the first 30s
+  pumps at **12.1%** vs **3.0%** without — 4× the base rate.
+- **But it is redundant with order flow for prediction:** adding smart-money + breadth to
+  order flow does not lift holdout AUC (0.934 → 0.932). Smart wallets buy high-early-volume
+  tokens, which order flow already captures. Standalone AUCs: order-flow 0.93, breadth 0.87,
+  smart-money 0.71, name/symbol 0.58.
+- **Marginal gain at the tradeable extreme:** top-1% pick hit-rate rises 55.7% → 60.1%.
+
+**Open (the actually-promising angle):** smart-money is knowable at t=30s vs order flow's
+t=120s. Its value, if any, is enabling **earlier entry on a fresher curve** — targeting the
+*tradeability* failure, not prediction (which is already saturated). Untested: t=30s entry
+driven by smart-money, with curve fills, vs the order-flow strategy.
+
+---
+
+## Addendum II: trader identity — "can we scalp the successful bots?"
+
+**Motivation:** order flow measures the *what*; trader wallets measure the *who*. If some
+wallets are persistently skilled, maybe we can copy them.
+
+**Reconstruction:** from the per-trade stream (buys *and* sells) we compute each wallet's
+**realized PnL** (SOL out − SOL in). Reputation is frozen from a train window and applied
+forward to a strictly-later test window (leak-free).
+
+**Result 1 — skill is real and persists.** Ranking wallets by train PnL and looking at their
+test PnL: strongly monotonic, top decile **+107 SOL** in test, **Spearman corr 0.38–0.43**
+(replicated across a regime-spanning split, 71k wallets). Persistently profitable wallets
+exist and are identifiable. *(This was the project's first strong-positive foundational
+result — against prior.)*
+
+**Result 2 — but their edge is uncopyable.** A refined filter isolates plausible *copyable
+traders* (real capital, sane ROI, round-tripping — excluding the ROI-164,000× insiders and
+the ~0-ROI spray bots). Simulating copy-trades — enter after a picker's early buy, curve-fill
+exits — the **follower loses ≈ −10%/trade** (63% time out at −43%, outnumbering the +50%
+take-profits 2:1). No take-profit or stop-loss config crosses zero (grid −7% to −12%).
+
+**Result 3 — the edge is a sub-second latency race, and smaller than costs.** A latency sweep
+(enter *k* seconds after the picker, from a trigger-anchored path) is decisive:
+
+| lag | copy-trade PnL (0.05 SOL) |
+|---|---|
+| **0s** (match their speed) | **+0.78%** |
+| 1s | ≈ −8% |
+| 2s | −7.2% |
+| 5s | −7.3% |
+
+**The entire edge is consumed in the first second.** At zero latency you capture a sliver
+(+0.78%, already below the ~2–4% priority-fee floor); one second late it's gone. The edge is
+**pure entry speed** — not exit timing (or zero-latency would still lose), not information.
+
+**Verdict.** You can identify persistently skilled wallets perfectly; you cannot capture their
+edge, because it *is* being first by a fraction of a second — the sub-100ms latency race a
+retail trader (~1s detection) structurally cannot win, and which nets below costs even if won.
+Following them a beat behind makes you their exit liquidity. **Same structural wall as the
+order-flow verdict — edge lives in speed/position, not information — reached independently.**
+
+## Overall conclusion
+
+Four hypotheses (order flow, hype/breadth, smart-money features, copy-trading), all
+information-based, all negative — because launch-stage pump.fun is a **latency-and-position
+game**, not an information game. Prediction is easy (AUC 0.93); it doesn't matter. The edge
+is real but lives in the two places retail latency cannot reach: **being first** and
+**exiting well**. A complete, multiply-confirmed negative — established for **0 SOL** of
+trading risk, which was the entire point of building the measurement harness first.
