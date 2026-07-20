@@ -1,85 +1,121 @@
-# pump-sniper
+# shitcoin-alpha-hunt
 
-Paper-trading sniper for Pump.fun launches. **Zero cost, zero risk**: it holds
-no keys, sends no transactions, and runs entirely on the free PumpPortal
-websocket plus rate-limited public Solana RPC. The point is to collect a week+
-of data that answers, before spending anything on infra or capital:
+**A systematic quant investigation into whether a retail trader can find tradeable alpha in pump.fun memecoin launches — and a rigorously-verified answer: no.**
 
-1. **How far behind the chain is free-tier detection?** (`data/latency.jsonl`)
-2. **Would the strategy have been profitable at that latency?** (`data/trades.jsonl`)
-3. **Do the launch filters actually separate rugs from runners?** (`data/launches.jsonl`)
+> **TL;DR** — I built a full Rust data-plane + Python research harness to record every pump.fun launch and replay trading strategies against reality before risking capital. Across an exhaustive search — order-flow ML (AUC **0.93**), smart-money tracking, copy-trading, follower front-running, moonshot-holding, coordinated-cluster selection, and rug avoidance — **every legitimate retail strategy is negative after realistic fills.** The one positive-EV seat in the entire market is **insider extraction** (dev/allocation dumping), which is a *position*, not a signal, and legally gray. **Total trading capital risked: 0 SOL.** The value is the method and the honest negative.
 
-## Run
+---
 
-```sh
-cargo run --release
-# or with tuned parameters:
-cargo run --release -- --buy-sol 0.25 --take-profit 3.0 --stop-loss 0.4 --max-hold-secs 300
+## The result in one line
+
+The predictable part of a memecoin's life is a **transient, unsellable price spike**. It can only be monetized from a seat retail cannot occupy — **being first (sub-second latency) or holding free allocation.** Every strategy tested collapses to that single structural fact.
+
+```mermaid
+flowchart TD
+    O["Order-flow ML (AUC 0.93)"]
+    SM["Smart-money tracking"]
+    CP["Copy-trading"]
+    FL["Follower front-running"]
+    MH["Moonshot hold"]
+    CS["Coordinated-cluster selection"]
+    RA["Rug avoidance / buying"]
+
+    O --> W
+    SM --> W
+    CP --> W
+    FL --> W
+    MH --> W
+    CS --> W
+    RA --> W
+
+    W{"Value = a transient,<br/>unsellable spike"}
+    W -->|"too fast to scalp<br/>unless you are first"| WALL["The wall:<br/>~1s retail latency"]
+    W -->|"too fade-prone<br/>to hold"| WALL
+    WALL --> NEG["Every legitimate<br/>strategy is negative<br/>after real fills"]
+    W -.->|"the only positive-EV seat"| SEAT["Insider extraction:<br/>free allocation + lure retail<br/>(illegal / gray)"]
+
+    style NEG fill:#4a3aa7,color:#fff
+    style SEAT fill:#8a1f1f,color:#fff
+    style WALL fill:#eda100,color:#000
 ```
 
-`cargo run --release -- --help` lists all knobs (position size, TP/SL,
-timeout, dev-buy filters, fee, latency sampling rate, data dir).
+---
 
-## How it works
+## Why this is a research project, not a bot
 
+The engineering exists to make the research **falsifiable and honest**: record the whole market, then replay strategies against actual post-decision price paths with **bonding-curve fills** (not naive slippage), on **out-of-sample** windows, before a single lamport is risked.
+
+```mermaid
+flowchart LR
+    A["pumpapi.io firehose<br/>per-trade + wallets"] --> B["relay (Rust)<br/>one upstream ws, fanned out"]
+    B --> C["recorder (Rust)<br/>watches every launch curve"]
+    B --> D["sniper (Rust)<br/>paper trades, TP/SL/timeout"]
+    G["replay backfill<br/>months of history"] --> E
+    C --> E[("trades_stream<br/>~37M trades")]
+    C --> F[("launches_all<br/>~500k launches")]
+    E --> H["analysis libs (Python)<br/>fill sim + forensics"]
+    F --> H
+    H --> I["notebooks + FINDINGS.md<br/>verdicts"]
 ```
-PumpPortal websocket ──► launch source ──► Engine (paper trading) ──► JSONL logs
-  subscribeNewToken       (pumpportal.rs)    filters → simulated        launches/
-                                             curve fills → exits        trades/latency
-                                                   ▲
-public RPC ◄── curve poller (poller.rs) ◄── watch/unwatch held mints
-           ◄── latency sampler (every Nth launch)
+
+### The discipline (the part that matters)
+
+```mermaid
+flowchart TD
+    H["Hypothesis"] --> F["Leak-free features<br/>only data at or before the decision moment"]
+    F --> S["Fill-realistic sim<br/>constant-product x*y=k, matching on-chain math"]
+    S --> V["Out-of-sample validation<br/>train then strictly-later test, report IC"]
+    V --> B["Bias audit<br/>look-ahead / survivorship / windowing artifacts"]
+    B --> D{"Survives net<br/>of fees + impact?"}
+    D -->|no| N["Honest negative<br/>+ locate the wall"]
+    D -->|yes| P["Stress-test 3x<br/>before believing it"]
+    style N fill:#4a3aa7,color:#fff
 ```
 
-- **Detection** (`pumpportal.rs`): free PumpPortal websocket for token
-  creations. Note: PumpPortal's *trade* subscriptions are paywalled (funded
-  API key required), which is why price tracking doesn't use them.
-- **Price tracking** (`poller.rs`): reads every held token's bonding-curve
-  account directly from public RPC — `getMultipleAccounts` batches up to 100
-  curves per call, so the whole book costs one free request every `--poll-secs`
-  (default 3s). Exits therefore run on ~3s-sampled reserves, not per-trade
-  events; fine for TP/SL/timeout, and `updates_seen` in trades.jsonl records
-  how alive each token's curve was.
-- **Fills** (`engine.rs`): buys and sells are simulated against the bonding
-  curve's constant-product virtual reserves (x·y=k) from the event stream,
-  including the 1% Pump.fun fee — so price impact of the entry is modeled, not
-  assumed. Known approximation: the paper buy doesn't move the *real* curve,
-  so later reserve updates come from a world where we never traded.
-- **Exits**: take-profit on sell-proceeds multiple, stop-loss, max-hold
-  timeout, and a no-activity early abort (recorder data showed a token quiet
-  in its first minute never pumps — so don't pay 10 minutes of fee drag on it). All closes are logged with PnL and the peak proceeds seen, so
-  better exit rules can be evaluated offline against the same data.
-- **Latency** (`latency.rs`): every Nth launch, compares local receive time to
-  the transaction's on-chain `blockTime`. Second-granularity, so read the
-  distribution, not single samples. First live run measured ~0.8–1.7s.
+**The single most important lesson, quantified:** a naive flat-slippage backtest showed **+16.9%/trade**. Replacing it with real bonding-curve fills flipped it to **−28%**. Later, an insider-token basket showed **+23%** under mark-fills and **−6%** under real fills. *Every mirage in this project was a fill assumption.* Believe the fills.
 
-## Interpreting a week of data
+---
 
-- `trades.jsonl` → equity curve and win rate by exit reason. Compare
-  `peak_proceeds_sol` against actual exits to see what better exit logic could
-  have captured.
-- `launches.jsonl` → join rejected launches against what happened next to
-  tune the dev-buy filters.
-- If PnL is positive at ~1–2s detection latency, paid Geyser gRPC (~sub-100ms)
-  only widens the edge — that's the trigger to upgrade infra and implement a
-  real execution layer (Jito bundles, priority fees). If it's negative even
-  with generous fills, the strategy dies here for free.
+## What was actually found
 
-## Deploying to a server
+| Hypothesis | Signal real? | Tradeable? | Why |
+|---|---|---|---|
+| Order-flow ML | **Yes — AUC 0.93** | ❌ | Edge lives in the fat tail you can't sell into |
+| Smart-money wallets | Yes (4× base rate) | ❌ | Redundant with order flow; edge is in the first second |
+| Copy-trading skilled wallets | Skill persists (**IC 0.26** OOS) | ❌ | Copying loses −7 to −9%: you inherit their pushed price |
+| Follower / momentum bots | They select 2× better | ❌ | Buy the confirmation, eat the fade (16s scalp, median 1.00×) |
+| Moonshot hold (venture) | Selection strengthens at tail (3.5× at 100×) | ❌ | Negative even optimistically; the spike is unsellable |
+| Rug avoidance | Rug tokens fade harder | ❌ | The rug and the moonshot are the *same* token |
+| **Insider extraction** | — | **✅ +EV** | The only positive seat: free allocation + retail marks |
 
-`deploy/` has a systemd unit and a setup script for any cheap Ubuntu/Debian
-VPS (Oracle Always Free ARM and Hetzner CX22 both work; EU regions get the
-best latency to Solana RPC infra). Copy the repo to
-`/home/sniper/pump-sniper`, then run `sudo bash deploy/setup.sh` — it creates
-an unprivileged user, installs Rust, builds, and enables the service (boot
-start + crash restart, logs in journald via
-`journalctl -u pump-sniper -f`). Pull `data/*.jsonl` down for analysis with
-rsync.
+**Wallet forensics** (reconstructed from raw on-chain flow):
+- **3.5%** of wallets are machines doing **~37%** of all buys. One spray-bot bought **60,722 distinct tokens** in 7 days; same-block snipers enter at a **~2ms** median.
+- **Sybil fleets** detected behaviorally — strongest linked pair shares **1,400+ buys within 1 second at 59% overlap** (one operator, two wallets).
+- **Insider extraction:** 6,812 wallets extracted **~645,000 SOL in 7 days**; top wallet pulled **46,519 SOL**. Per dev-dump position: median **0.228 SOL**, mean **+3.39 SOL**, top 1% of positions = 50% of all extraction — a fat-tailed lottery paid for by retail.
 
-## Upgrade path (not built yet, by design)
+Full write-up: **[FINDINGS.md](FINDINGS.md)**.
 
-1. Swap `pumpportal.rs` for a Yellowstone Geyser gRPC source (same `Event`
-   enum — engine unchanged).
-2. Add real safety checks via RPC (mint/freeze authority, holder
-   concentration, simulated sell).
-3. Add a live execution module behind an explicit `--live` flag.
+---
+
+## Repo map
+
+**Rust data-plane** (`src/`, `bin/`): `relay` (ws fan-out) · `recorder` (per-launch curve watcher) · `sniper` (paper execution, bonding-curve fills) · `poller` / `ticks` (free-RPC price) · `engine` (constant-product x·y=k math).
+
+**Python research harness** (`analysis/`):
+| module | role |
+|---|---|
+| `features.py` | order-flow features + **bonding-curve fill simulation** |
+| `wallet_lib.py` | realized-PnL reconstruction, persistence / IC, copy-trade sim |
+| `bot_lib.py` | behavioral bot/human classifier + co-buy **fleet (sybil) detection** |
+| `moonshot_lib.py` / `venture_hold.py` | long-horizon peak selection + venture basket |
+| `verify_tail.py` · `exit_timing.py` · `copyability.py` · `selection_vs_speed.py` | out-of-sample verification of the one candidate edge |
+| `rug_analysis.py` · `dev_dump_returns.py` · `top_wallets.py` · `cluster_targets.py` | insider / rug forensics |
+| notebooks | `trader_identity` · `model_backtest` · `moonshot` · `strategy_lab` |
+
+**Stack:** Rust (tokio, single-task async), Python (pandas, scikit-learn, Streamlit), free-tier infra only. Data (~37M trades) is regenerated by the collectors and not committed.
+
+---
+
+## Ethics & scope
+
+100% **paper mode** — no keys, no live execution, **0 SOL risked**. The insider / rug analysis is **defensive forensics** on public on-chain data (understanding and detecting extraction), not a playbook. No strategy here involves deceiving counterparties.
